@@ -83,7 +83,15 @@ jobs:
           SectionEnd
           "@
           Set-Content -Path "installer.nsi" -Value $nsi -Encoding UTF8
-          makensis installer.nsi
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+          if (-not $makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          & $makensis installer.nsi
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
