@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180" width="600" height="180" role="img" aria-label="草稿进度 600 / 800，预计阅读 3 分钟">
+  <rect width="600" height="180" rx="16" fill="#eff4fc"/>
+  <rect x="52" y="46" width="496" height="88" rx="14" fill="white" stroke="#d7e2f3"/>
+  <rect x="96" y="85" width="128" height="10" rx="5" fill="#e2e8f0"/>
+  <rect x="96" y="85" width="96" height="10" rx="5" fill="#2563eb"/>
+  <rect x="392" y="68" width="112" height="44" rx="10" fill="#dbeafe"/>
+  <g font-family="sans-serif" font-size="24" text-anchor="middle">
+    <text x="305" y="98" fill="#475569">600 / 800</text>
+    <text x="448" y="98" fill="#2563eb">~3 min</text>
+  </g>
+</svg>

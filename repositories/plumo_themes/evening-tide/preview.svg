@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" width="600" height="300" role="img" aria-label="暮潮的深色侧栏和笔记示意图">
+  <rect width="600" height="300" rx="16" fill="#101B2A"/>
+  <path d="M170 0H584Q600 0 600 16V284Q600 300 584 300H170Z" fill="#142233"/>
+  <path d="M170 0V300M210 104H554" stroke="#33485D"/>
+  <rect x="16" y="74" width="138" height="36" rx="7" fill="#73DECD" opacity=".14"/>
+  <g font-family="sans-serif" font-size="16" fill="#A2B5C7">
+    <text x="30" y="48">NOTEBOOK</text>
+    <text x="30" y="98" fill="#73DECD">Evening tide</text>
+    <text x="30" y="138">Sand dunes</text>
+    <text x="30" y="178">Lighthouse</text>
+    <text x="210" y="44" fill="#73DECD"># journal</text>
+    <text x="210" y="84" font-size="30" fill="#EDF4F7">Evening tide</text>
+    <text x="210" y="150" fill="#EDF4F7">The last ferry slips past the pier.</text>
+    <text x="210" y="182">A ribbon of light follows it home.</text>
+    <text x="210" y="246" fill="#73DECD">Next entry →</text>
+  </g>
+</svg>

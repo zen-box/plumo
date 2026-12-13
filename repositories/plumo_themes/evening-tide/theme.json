@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "evening-tide",
+  "name": "暮潮",
+  "version": "1.0.0",
+  "author": "zen-box",
+  "appearance": "dark",
+  "base": "plumo-dark",
+  "colors": {
+    "background": "#142233",
+    "foreground": "#EDF4F7",
+    "muted": "#A2B5C7",
+    "border": "#33485D",
+    "accent": "#73DECD",
+    "sidebar": "#101B2A"
+  }
+}

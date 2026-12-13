@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+plumo-core = { path = "crates/plumo-core" }
+# syntect: ~200 languages of code highlighting for a few MB (the lighter backend).
+gpui-kit = { version = "0.13.0", features = ["syntect"] }
+# Decodes `data:` image URLs embedded in notes.
+data-url = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+markdown = "1"
+sys-locale = "0.3"
+rodio = "0.20"
+image = { version = "0.25", default-features = false }
+smallvec = "1"
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+hmac = "0.12"
+argon2 = "0.5"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand = "0.8"
+zeroize = { version = "1", features = ["derive"] }
+base64 = "0.22"
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+# Password-authenticated key exchange for 6-digit device pairing.
+spake2 = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

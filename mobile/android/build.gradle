@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+    id 'org.jetbrains.kotlin.android' version '2.1.20'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.20'
+}
+
+android {
+    namespace 'app.plumo'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId 'app.plumo'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    buildFeatures { compose true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    sourceSets.main.jniLibs.srcDir layout.buildDirectory.dir('native')
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('pluginAssets')
+}
+
+// Bundle only the two reviewed sample manifests and their declarative entry points.
+['word-goal', 'writing-stats'].each { id ->
+    def sample = tasks.register("bundleSample-${id}", Zip) {
+        from("../../notes/.plumo/plugins/${id}") { include 'manifest.json', 'main.js' }
+        destinationDirectory = layout.buildDirectory.dir("pluginAssets/${id}")
+        archiveFileName = 'plugin.zip'
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    tasks.named('preBuild').configure { dependsOn sample }
+}
+
+// Build the current workspace, not the old binary alongside the Dart bindings.
+def nativeOut = layout.buildDirectory.dir('native').get().asFile
+tasks.register('buildRust', Exec) {
+    workingDir '../..'
+    environment 'CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS', '-C link-arg=-Wl,-z,max-page-size=16384'
+    commandLine 'cargo', 'ndk', '-t', 'arm64-v8a', '--platform', '26', '-o', nativeOut.absolutePath,
+            'build', '--locked', '--release', '-p', 'plumo-ffi'
+    inputs.files(fileTree('../../crates/plumo-ffi'), fileTree('../../crates/plumo-core'),
+            file('../../Cargo.toml'), file('../../Cargo.lock'), file('../../rust-toolchain.toml'))
+    outputs.file(new File(nativeOut, 'arm64-v8a/libplumo_ffi.so'))
+}
+tasks.named('preBuild').configure { dependsOn 'buildRust' }
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.04.01')
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.compose.material3:material3:1.3.2'
+    implementation 'com.composables:icons-lucide:1.1.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
+    implementation 'net.java.dev.jna:jna:5.17.0@aar'
+    ['core','ext-tables','ext-strikethrough','ext-tasklist'].each {
+        implementation "io.noties.markwon:${it}:4.6.2"
+    }
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250107'
+    testRuntimeOnly 'net.java.dev.jna:jna:5.17.0@jar'
+}
+
+// Exercise the same C ABI on the host without loading an Android ELF in the JVM.
+def hostLib = file("../../target/debug/${System.mapLibraryName('plumo_ffi')}")
+tasks.register('buildHostRust', Exec) {
+    workingDir '../..'
+    commandLine 'cargo', 'build', '--locked', '-p', 'plumo-ffi'
+}
+tasks.withType(Test).configureEach {
+    dependsOn 'buildHostRust'
+    inputs.file(hostLib)
+    systemProperty 'jna.library.path', hostLib.parent
+}

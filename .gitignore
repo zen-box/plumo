@@ -1,0 +1,13 @@
+/target
+/notes/
+/repositories/plumo_ios/
+**/.plumo/
+**/.gradle/
+**/.dart_tool/
+**/build/
+**/local.properties
+**/*.apk
+**/*.ipa
+/mobile/android/jniLibs/
+**/.env
+**/.env.*

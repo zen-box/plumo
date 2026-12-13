@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "plumo-ios"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+plumo-core = { path = "../../../crates/plumo-core" }
+plumo-ffi = { path = "../../../crates/plumo-ffi" }
+serde_json = "1"
+base64 = "0.22"

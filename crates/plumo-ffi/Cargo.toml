@@ -1,0 +1,16 @@
+[package]
+name = "plumo-ffi"
+description = "Cross-platform C-ABI + JSON FFI bridge exposing plumo-core to iOS (SwiftUI) and Android (Flutter/Kotlin)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "plumo_ffi"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+plumo-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true

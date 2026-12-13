@@ -1,0 +1,12 @@
+{
+  "id": "draft-meter",
+  "name": "草稿刻度",
+  "description": "在状态栏查看当前笔记的 800 字目标进度和预计阅读时长。",
+  "version": "1.0.0",
+  "author": "zen-box",
+  "apiVersion": 1,
+  "main": "main.js",
+  "platforms": ["desktop"],
+  "permissions": ["notes:read"],
+  "contributes": { "statusBar": true, "settings": { "goal": 800 } }
+}

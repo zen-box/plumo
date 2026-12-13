@@ -1,0 +1,48 @@
+[package]
+name = "plumo-desktop"
+description = "Plumo — a lightweight, native Markdown notes app built with GPUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "plumo"
+path = "src/main.rs"
+
+[dependencies]
+plumo-core.workspace = true
+gpui-kit.workspace = true
+data-url.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dirs.workspace = true
+markdown.workspace = true
+sys-locale.workspace = true
+rodio.workspace = true
+cpal = "0.15.3"
+hound = "3.5.1"
+image.workspace = true
+smallvec.workspace = true
+base64.workspace = true
+rand.workspace = true
+ureq.workspace = true
+time = "0.3"
+qrcode = { version = "0.14", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Media_MediaFoundation",
+    "Win32_Media_Speech",
+    "Win32_System_Ole",
+    "Win32_Security_Cryptography",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+] }
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"

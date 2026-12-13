@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "id": "evening-tide",
+      "kind": "theme",
+      "name": "暮潮",
+      "description": "蓝黑底色搭配浅青强调色，适合夜间写作。",
+      "author": "zen-box",
+      "github": "https://github.com/zen-box",
+      "version": "1.0.0",
+      "preview": "preview.png",
+      "permissions": []
+    }
+  ]
+}

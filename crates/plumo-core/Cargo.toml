@@ -1,0 +1,24 @@
+[package]
+name = "plumo-core"
+description = "Plumo's platform-independent core: vault, Markdown helpers and, later, themes, plugins and sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# No UI toolkit here, ever: this crate is shared by the GPUI desktop app and
+# future mobile apps, and must build for Windows, macOS, Linux, iOS and Android.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chacha20poly1305.workspace = true
+hkdf.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+argon2.workspace = true
+x25519-dalek.workspace = true
+ed25519-dalek.workspace = true
+rand.workspace = true
+zeroize.workspace = true
+base64.workspace = true
+ureq.workspace = true
+spake2.workspace = true
