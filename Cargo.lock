@@ -5649,6 +5649,7 @@ dependencies = [
  "sys-locale",
  "time",
  "ureq",
+ "url",
  "windows 0.62.2",
 ]
 

@@ -1,41 +1,79 @@
+<div align="center">
+
 # Plumo
 
-Plumo 是本地优先的 Markdown 笔记应用，使用 Rust 与 GPUI 构建。笔记存放在你选择的文件夹中，可以用其他编辑器打开。基础写作功能支持离线使用。
+**Lightweight, native, local-first Markdown notes with optional E2EE sync — built with Rust + GPUI (zero WebView).**
 
-## 下载与运行
+**English** | [简体中文](README.zh-CN.md)
 
-首个桌面版本是 **v0.1.0**。Windows x64 可从 GitHub Release 下载 `Plumo-v0.1.0-windows-x86_64.zip`。解压后打开 `plumo.exe`，用 `Ctrl+O` 选择笔记文件夹。ZIP 带有公开的 `examples` 示例文件夹。[GitHub Releases](https://github.com/zen-box/plumo/releases)
+[![Release](https://img.shields.io/github/v/release/zen-box/plumo?style=flat-square)](https://github.com/zen-box/plumo/releases)
+[![License](https://img.shields.io/github/license/zen-box/plumo?style=flat-square)](LICENSE)
 
-「设置 → 关于 → 检查更新」会在点击后查询 GitHub 的最新正式发布。发现新版时，应用提供官方发布页。下载并解压新版后，打开同一个笔记库即可继续使用。
+</div>
 
-## 从源码运行
+---
 
-项目通过 `rust-toolchain.toml` 固定 Rust 版本。在仓库根目录运行以下命令。
+## Screenshots
 
-```powershell
+<p align="center">
+  <img src="docs/images/preview-main.png" alt="Plumo Main Editor & Preview" width="88%" />
+</p>
+
+<p align="center">
+  <img src="docs/images/preview-themes.jpg" alt="Declarative JSON Themes" width="44%" />
+  &nbsp;
+  <img src="docs/images/preview-sync.jpg" alt="E2EE Sync & Device Pairing" width="44%" />
+</p>
+
+---
+
+## Download & Install
+
+Grab the installer for your platform from [GitHub Releases](https://github.com/zen-box/plumo/releases):
+
+| Platform | Architecture | Package Format |
+| --- | --- | --- |
+| **Windows** | `x86_64` | `.exe` Installer (NSIS) & portable `.zip` |
+| **macOS** | Apple Silicon (`arm64`) & Intel (`x86_64`) | `.dmg` Disk Image (`Plumo.app`) |
+| **Linux** | `amd64` (`x86_64`) | `.deb` Package (Debian/Ubuntu) & `.tar.gz` |
+
+> Inside the app, **Settings → About → Check for Updates** checks GitHub Releases on demand and links directly to the latest official release.
+
+---
+
+## Key Features
+
+- **Native & Ultra-Light**: Pure Rust + GPUI native rendering with zero Electron/WebView overhead. Your notes stay as ordinary `.md` files in any folder you choose.
+- **4 Editing & Reading Modes**: Block-level Live Preview, Source, Split (synchronized scroll), and Preview — with GFM tables, task lists, callouts, `==highlight==`, LaTeX math (matrices/fractions), Mermaid diagrams, animated GIFs, audio player, and native in-page video playback.
+- **Rich Local Safety**: Version history, drafts, recently deleted recovery, standalone encrypted backups, and 3 local storage modes (plaintext `.md`, auto-encrypted on disk, or password-locked on launch).
+- **Optional Zero-Knowledge E2EE Sync**: Sync via **S3 / Cloudflare R2**, **WebDAV**, **GitHub Private Repo**, or **Local Folder** (OneDrive / iCloud / Syncthing). Supports 52-char Recovery Key + Passphrase dual backup, 6-digit / QR device pairing, device revocation with key rotation, and cloud garbage collection — or opt into plaintext sync with clear risk notice.
+- **Declarative JSON Themes & Cross-Platform Plugins**: Customize or install themes and SHA-256 verified declarative plugins without CSS/DOM hacks. [Official Themes](https://github.com/zen-box/plumo_themes) · [Official Plugins](https://github.com/zen-box/plumo_plugins) · [Extension Spec](docs/P4扩展仓库规范.md)
+- **Speech & BYOK AI Assistant**: Local/online text-to-speech & audio transcription, local Ollama summarization, and a Bring-Your-Own-Key OpenAI-compatible writing assistant with custom prompts. [Speech & AI Guide](docs/P4语音.md)
+
+---
+
+## Build from Source
+
+The Rust toolchain version is pinned in [`rust-toolchain.toml`](rust-toolchain.toml):
+
+```bash
 cargo run --locked --release -p plumo-desktop --bin plumo -- examples
 cargo test --locked --workspace
 ```
 
-也可以把 `examples` 换成自己的笔记目录。Windows 首版以手动方式构建和发布。
+Replace `examples` with the path to your own notes folder.
 
-## 主要功能
+---
 
-- Markdown 所见、源码、分屏和预览，支持表格、任务、数学公式、Mermaid 与媒体附件。
-- 版本历史、草稿、最近删除和独立备份。恢复时可以另存副本。
-- 可选的本地笔记加密、端到端加密同步和设备配对，支持设置单附件仅本地。
-- 主题编辑、GitHub 在线主题和声明式插件。已解锁的库可安装，安装后再选择主题或审核并启用插件。[官方主题](https://github.com/zen-box/plumo_themes) · [官方插件](https://github.com/zen-box/plumo_plugins) · [扩展仓库规范](docs/P4扩展仓库规范.md)
-- 可独立授权的 Windows 朗读、本机语音转写与 AI 摘要，以及可配置的文本写作助手。[语音与 AI 配置](docs/P4语音.md)
+## Repository Layout
 
-## 仓库结构
-
-| 路径 | 内容 |
+| Path | Description |
 | --- | --- |
-| `crates/plumo-core` | Markdown 笔记库、同步与加密等共用逻辑 |
-| `crates/plumo-desktop` | GPUI 桌面应用 |
-| `crates/plumo-ffi` | 移动端使用的 C ABI |
-| `mobile/` | iOS 和 Android 源码与构建说明 |
-| `examples/` | 公开示例笔记 |
-| `repositories/plumo_plugins` 与 `repositories/plumo_themes` | 官方扩展的发布模板 |
+| `crates/plumo-core` | Platform-independent core: vault, Markdown helpers, E2EE crypto, sync, themes, plugins, AI client |
+| `crates/plumo-desktop` | GPUI desktop application (Windows / macOS / Linux) |
+| `crates/plumo-ffi` | C-ABI + JSON FFI bridge for mobile clients |
+| `mobile/` | iOS (SwiftUI) and Android (Kotlin/Flutter) starter bindings & build guide |
+| `examples/` | Public sample notes |
+| `repositories/` | Official theme & plugin catalog templates |
 
-更多入口与验证范围见 [桌面体验与交接](docs/P4体验与交接.md) 和 [架构与扩展规范](docs/架构与扩展规范.md)。
+More documentation: [Architecture & Extension Spec](docs/架构与扩展规范.md) · [Desktop Handoff & Changelog](docs/P4体验与交接.md)

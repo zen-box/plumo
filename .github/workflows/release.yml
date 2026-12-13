@@ -1,0 +1,270 @@
+name: Release Plumo Installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Windows (x86_64 Installer + ZIP)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (from rust-toolchain.toml)
+        run: rustup show
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --locked --release -p plumo-desktop --bin plumo
+
+      - name: Package NSIS Installer (.exe) & Portable ZIP
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart('v')
+          $stage = "dist-win"
+          New-Item -ItemType Directory -Force -Path "$stage\examples", "artifacts" | Out-Null
+          Copy-Item "target\release\plumo.exe" "$stage\plumo.exe"
+          Copy-Item "examples\*" "$stage\examples\" -Recurse -Force
+
+          # 1. Portable ZIP
+          Compress-Archive -Path "$stage\*" -DestinationPath "artifacts\Plumo-$tag-windows-x86_64.zip" -Force
+
+          # 2. NSIS Installer (.exe)
+          $nsi = @"
+          Unicode True
+          !include "MUI2.nsh"
+          Name "Plumo $ver"
+          OutFile "artifacts\Plumo-$tag-windows-x86_64-setup.exe"
+          InstallDir "`$LOCALAPPDATA\Plumo"
+          RequestExecutionLevel user
+          !define MUI_ICON "crates\plumo-desktop\assets\plumo.ico"
+          !define MUI_UNICON "crates\plumo-desktop\assets\plumo.ico"
+          !insertmacro MUI_PAGE_WELCOME
+          !insertmacro MUI_PAGE_DIRECTORY
+          !insertmacro MUI_PAGE_INSTFILES
+          !define MUI_FINISHPAGE_RUN "`$INSTDIR\plumo.exe"
+          !insertmacro MUI_PAGE_FINISH
+          !insertmacro MUI_UNPAGE_CONFIRM
+          !insertmacro MUI_UNPAGE_INSTFILES
+          !insertmacro MUI_LANGUAGE "SimpChinese"
+          !insertmacro MUI_LANGUAGE "English"
+          Section "Plumo"
+            SetOutPath "`$INSTDIR"
+            File "$stage\plumo.exe"
+            SetOutPath "`$INSTDIR\examples"
+            File /r "$stage\examples\*.*"
+            WriteUninstaller "`$INSTDIR\Uninstall.exe"
+            CreateDirectory "`$SMPROGRAMS\Plumo"
+            CreateShortcut "`$SMPROGRAMS\Plumo\Plumo.lnk" "`$INSTDIR\plumo.exe"
+            CreateShortcut "`$SMPROGRAMS\Plumo\Uninstall Plumo.lnk" "`$INSTDIR\Uninstall.exe"
+            CreateShortcut "`$DESKTOP\Plumo.lnk" "`$INSTDIR\plumo.exe"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Plumo" "DisplayName" "Plumo"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Plumo" "DisplayVersion" "$ver"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Plumo" "Publisher" "Plumo"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Plumo" "UninstallString" "`"`$INSTDIR\Uninstall.exe`""
+          SectionEnd
+          Section "Uninstall"
+            Delete "`$DESKTOP\Plumo.lnk"
+            RMDir /r "`$SMPROGRAMS\Plumo"
+            RMDir /r "`$INSTDIR"
+            DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Plumo"
+          SectionEnd
+          "@
+          Set-Content -Path "installer.nsi" -Value $nsi -Encoding UTF8
+          makensis installer.nsi
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: artifacts/*
+
+  build-linux:
+    name: Linux (amd64 .deb + .tar.gz)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config libssl-dev libasound2-dev libfontconfig1-dev \
+            libx11-dev libxcb1-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
+            dpkg-dev
+
+      - name: Setup Rust (from rust-toolchain.toml)
+        run: rustup show
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --locked --release -p plumo-desktop --bin plumo
+
+      - name: Package .deb Installer & .tar.gz
+        run: |
+          TAG="${{ github.ref_name }}"
+          VER="${TAG#v}"
+          mkdir -p artifacts
+
+          # 1. Portable tar.gz
+          mkdir -p dist-linux/examples
+          cp target/release/plumo dist-linux/plumo
+          cp -r examples/* dist-linux/examples/
+          tar -czf "artifacts/Plumo-${TAG}-linux-amd64.tar.gz" -C dist-linux .
+
+          # 2. Debian/Ubuntu .deb package
+          DEB_ROOT="deb-pkg"
+          mkdir -p "${DEB_ROOT}/DEBIAN" \
+                   "${DEB_ROOT}/usr/bin" \
+                   "${DEB_ROOT}/usr/share/applications" \
+                   "${DEB_ROOT}/usr/share/doc/plumo/examples"
+          cp target/release/plumo "${DEB_ROOT}/usr/bin/plumo"
+          chmod 755 "${DEB_ROOT}/usr/bin/plumo"
+          cp -r examples/* "${DEB_ROOT}/usr/share/doc/plumo/examples/"
+
+          cat > "${DEB_ROOT}/usr/share/applications/plumo.desktop" <<'EOF'
+          [Desktop Entry]
+          Name=Plumo
+          Comment=Lightweight native local-first Markdown notes with E2EE sync
+          Exec=/usr/bin/plumo
+          Terminal=false
+          Type=Application
+          Categories=Office;Utility;TextEditor;
+          EOF
+
+          cat > "${DEB_ROOT}/DEBIAN/control" <<EOF
+          Package: plumo
+          Version: ${VER}
+          Section: editors
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Plumo <noreply@github.com>
+          Description: Lightweight native local-first Markdown notes built with Rust and GPUI
+           Local-first Markdown note-taking app with optional E2EE sync, JSON themes,
+           declarative plugins, and BYOK AI writing assistant.
+          EOF
+
+          dpkg-deb --build "${DEB_ROOT}" "artifacts/Plumo-${TAG}-linux-amd64.deb"
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: artifacts/*
+
+  build-macos:
+    name: macOS (${{ matrix.arch }} .dmg)
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            target: x86_64-apple-darwin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust target
+        run: |
+          rustup show
+          rustup target add ${{ matrix.target }}
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-${{ matrix.arch }}
+
+      - name: Build release binary
+        run: cargo build --locked --release --target ${{ matrix.target }} -p plumo-desktop --bin plumo
+
+      - name: Package Plumo.app & .dmg Disk Image
+        run: |
+          TAG="${{ github.ref_name }}"
+          VER="${TAG#v}"
+          APP="dmg-root/Plumo.app"
+          mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources/examples" artifacts
+          cp "target/${{ matrix.target }}/release/plumo" "${APP}/Contents/MacOS/plumo"
+          chmod +x "${APP}/Contents/MacOS/plumo"
+          cp -r examples/* "${APP}/Contents/Resources/examples/"
+
+          cat > "${APP}/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>Plumo</string>
+            <key>CFBundleDisplayName</key>
+            <string>Plumo</string>
+            <key>CFBundleIdentifier</key>
+            <string>dev.plumo.desktop</string>
+            <key>CFBundleVersion</key>
+            <string>${VER}</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VER}</string>
+            <key>CFBundleExecutable</key>
+            <string>plumo</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>LSMinimumSystemVersion</key>
+            <string>13.0</string>
+          </dict>
+          </plist>
+          EOF
+
+          ln -s /Applications dmg-root/Applications
+          hdiutil create \
+            -volname "Plumo ${TAG}" \
+            -srcfolder dmg-root \
+            -ov -format UDZO \
+            "artifacts/Plumo-${TAG}-macos-${{ matrix.arch }}.dmg"
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}-artifacts
+          path: artifacts/*
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-files
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: release-files/*

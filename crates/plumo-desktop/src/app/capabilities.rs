@@ -53,10 +53,17 @@ pub(super) struct Capabilities {
     remembered: [bool; 3],
     reading: Option<Arc<()>>,
     recognizing: Option<Arc<()>>,
-    confirm: Option<PathBuf>,
+    confirm: Option<TranscriptionRequest>,
+    read_consent: Option<Arc<()>>,
+    speech_error: Option<String>,
     result: Option<String>,
     health_request: Option<Arc<()>>,
     transcription_health: Option<speech::TranscriptionHealth>,
+}
+
+struct TranscriptionRequest {
+    path: PathBuf,
+    online: Option<(SpeechService, String, u64, Option<std::time::SystemTime>)>,
 }
 impl Capabilities {
     pub(super) fn for_vault(root: &Path) -> Self {
@@ -84,11 +91,15 @@ impl Capabilities {
         self.grants[feature as usize] = value;
         if !value {
             match feature {
-                Reader => self.reading = None,
+                Reader => {
+                    self.reading = None;
+                    self.read_consent = None;
+                }
                 Transcript => {
                     self.recognizing = None;
                     self.result = None;
-                    self.confirm = None
+                    self.confirm = None;
+                    self.speech_error = None;
                 }
                 Ai => {}
             }
@@ -99,6 +110,18 @@ impl Capabilities {
     }
 }
 impl Workspace {
+    pub(super) fn speech_service_changed(&mut self, reading: bool) {
+        let c = &mut self.capabilities;
+        if reading {
+            c.reading = None;
+            c.read_consent = None;
+        } else {
+            c.recognizing = None;
+            c.confirm = None;
+            c.speech_error = None;
+        }
+    }
+
     fn change_capability(
         &mut self,
         feature: Feature,
@@ -180,17 +203,14 @@ impl Workspace {
                 Reader,
                 l.t("笔记朗读", "Read aloud"),
                 l.t(
-                    "选区或全文 → Windows 系统语音 · 扬声器",
-                    "Selection or note → Windows SAPI · speakers",
+                    "朗读所选文字或当前笔记。",
+                    "Read selected text or the current note.",
                 ),
             ),
             (
                 Transcript,
                 l.t("语音转写", "Transcription"),
-                l.t(
-                    "经确认的音频 → 本机 whisper.cpp · 127.0.0.1:8080/inference",
-                    "Confirmed audio → local whisper.cpp · 127.0.0.1:8080/inference",
-                ),
+                l.t("把所选音频转成文字。", "Convert selected audio to text."),
             ),
             (
                 Ai,
@@ -221,11 +241,12 @@ impl Workspace {
                             .child(title)
                             .child(div().text_xs().text_color(muted).child(access)),
                     )
-                    .when(feature == Reader, |card| card.child(div().text_xs().text_color(muted).child(l.t(
+                    .when(feature != Ai, |card| card.child(self.render_speech_service(feature == Reader, cx)))
+                    .when(feature == Reader && !self.speech_service(true).enabled, |card| card.child(div().text_xs().text_color(muted).child(l.t(
                         "使用 Windows 已安装的语音包，无需安装模型或填写 API Key。",
                         "Uses installed Windows voices. No model download or API key is required.",
                     ))))
-                    .when(feature == Transcript, |card| card.child(div().text_xs().text_color(muted).child(l.t(
+                    .when(feature == Transcript && !self.speech_service(false).enabled, |card| card.child(div().text_xs().text_color(muted).child(l.t(
                         "请安装 whisper.cpp 和多语言 Whisper 模型，启动本机 8080 端口的服务。音频转写使用本机服务。",
                         "Install whisper.cpp and a multilingual Whisper model, then run the local server on port 8080. Transcription uses the local server.",
                     ))))
@@ -270,7 +291,7 @@ impl Workspace {
                                 )
                             }),
                     )
-                    .when(feature == Transcript, |card| {
+                    .when(feature == Transcript && !self.speech_service(false).enabled, |card| {
                         let status = self.capabilities.transcription_health.map(|status| match status {
                             speech::TranscriptionHealth::Ready => l.t("服务及模型已就绪", "Service and model are ready"),
                             speech::TranscriptionHealth::Loading => l.t("服务正在加载模型", "The service is loading its model"),
@@ -293,10 +314,30 @@ impl Workspace {
             );
         }
         body = body.child(div().text_xs().text_color(muted).child(l.t(
-            "启用后从编辑器右键「工具」或命令面板打开。请使用可信的本机服务。",
-            "Open enabled tools from the editor context menu or Command Palette. Use trusted local services.",
+            "启用后从编辑器右键「工具」或命令面板打开。",
+            "Open enabled tools from the editor context menu or Command Palette.",
         )));
         let mut actions = h_flex().gap_2().flex_wrap();
+        if self.speech_menu().0 && self.speech_service(true).enabled {
+            actions = actions.child(
+                Button::new("preview-online-voice")
+                    .small()
+                    .label(l.t("试听在线声音", "Preview online voice"))
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        let l = this.locale;
+                        this.confirm_online_reading(
+                            l.t(
+                                "你好，这是一段 Plumo 语音试听。",
+                                "Hello, this is a Plumo voice preview.",
+                            )
+                            .into(),
+                            l.t("固定试听文字", "Fixed preview text"),
+                            window,
+                            cx,
+                        );
+                    })),
+            );
+        }
         if self.speech_menu().1 {
             actions = actions.child(
                 Button::new("pick-stt")
@@ -336,11 +377,88 @@ impl Workspace {
         } else {
             editor.selected_value().to_string()
         };
-        let text = if selected.is_empty() {
+        let whole = selected.trim().is_empty();
+        let text = if whole {
             editor.value().to_string()
         } else {
             selected
         };
+        if self.speech_service(true).enabled {
+            let l = self.locale;
+            let scope = if whole {
+                l.t("整篇笔记", "Entire note")
+            } else {
+                l.t("所选文字", "Selected text")
+            };
+            self.confirm_online_reading(text, scope, w, cx);
+        } else {
+            self.start_reading(text, None, w, cx);
+        }
+    }
+
+    fn confirm_online_reading(
+        &mut self,
+        text: String,
+        scope: &'static str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.speech_menu().0 || self.capabilities.read_consent.is_some() {
+            return;
+        }
+        let config = self.speech_service(true).clone();
+        let endpoint = match speech::online_service(&config, true) {
+            Ok(endpoint) => endpoint,
+            Err(error) => {
+                w.push_notification(Notification::error(error), cx);
+                return;
+            }
+        };
+        let l = self.locale;
+        let detail = format!(
+            "{scope}\n{endpoint}\n\n{}",
+            l.t(
+                "Plumo 将发送这段文字，并播放服务返回的音频。朗读最多 {limit} 字符。",
+                "Plumo will send this text and play the returned audio. Limit: {limit} characters.",
+            )
+            .replace("{limit}", &speech::ONLINE_TEXT_LIMIT.to_string())
+        );
+        let consent = w.prompt(
+            gpui::PromptLevel::Warning,
+            l.t("发送文字进行在线朗读？", "Send text for online reading?"),
+            Some(&detail),
+            &[
+                gpui::PromptButton::ok(l.t("发送并播放", "Send and play")),
+                gpui::PromptButton::cancel(l.t("取消", "Cancel")),
+            ],
+            cx,
+        );
+        let token = Arc::new(());
+        let ticket = Arc::downgrade(&token);
+        self.capabilities.read_consent = Some(token);
+        cx.spawn_in(w, async move |this, cx| {
+            let accepted = consent.await == Ok(0);
+            this.update_in(cx, |this, window, cx| {
+                if ticket.strong_count() == 0 {
+                    return;
+                }
+                this.capabilities.read_consent = None;
+                if accepted && this.speech_menu().0 && this.speech_service(true) == &config {
+                    this.start_reading(text, Some(config), window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn start_reading(
+        &mut self,
+        text: String,
+        online: Option<SpeechService>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let token = Arc::new(());
         let run = Arc::downgrade(&token);
         self.capabilities.reading = Some(token);
@@ -349,7 +467,13 @@ impl Workspace {
             let worker = run.clone();
             let result = cx
                 .background_executor()
-                .spawn(async move { speech::speak(&text, worker) })
+                .spawn(async move {
+                    if let Some(config) = online {
+                        speech::speak_online(&text, &config, worker)
+                    } else {
+                        speech::speak(&text, worker)
+                    }
+                })
                 .await;
             this.update_in(cx, |this, w, cx| {
                 if run.strong_count() == 0 {
@@ -396,18 +520,64 @@ impl Workspace {
         .detach();
     }
     pub(crate) fn offer_transcription(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if self.speech_menu().1 && self.capabilities.recognizing.is_none() {
-            self.capabilities.confirm = Some(path);
-            cx.notify();
+        if !self.speech_menu().1 || self.capabilities.recognizing.is_some() {
+            return;
         }
+        let config = self.speech_service(false);
+        let online = if config.enabled {
+            let result = speech::online_service(config, false).and_then(|endpoint| {
+                let metadata = std::fs::metadata(&path)
+                    .map_err(|_| "Cannot read the selected audio file".to_owned())?;
+                if !metadata.is_file()
+                    || metadata.len() == 0
+                    || metadata.len() > speech::ONLINE_AUDIO_LIMIT
+                {
+                    return Err(self
+                        .locale
+                        .t(
+                            "在线转写文件必须小于或等于 25 MB，且不能为空。",
+                            "Online transcription requires a non-empty file of at most 25 MB.",
+                        )
+                        .into());
+                }
+                Ok((
+                    config.clone(),
+                    endpoint,
+                    metadata.len(),
+                    metadata.modified().ok(),
+                ))
+            });
+            match result {
+                Ok(remote) => Some(remote),
+                Err(error) => {
+                    self.capabilities.confirm = None;
+                    self.capabilities.speech_error = Some(error);
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        self.capabilities.speech_error = None;
+        self.capabilities.confirm = Some(TranscriptionRequest { path, online });
+        cx.notify();
     }
     fn start_transcription(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if !self.speech_menu().1 {
             return;
         }
-        let Some(path) = self.capabilities.confirm.take() else {
+        let Some(request) = self.capabilities.confirm.take() else {
             return;
         };
+        let current_online = self.speech_service(false);
+        if match &request.online {
+            Some((config, ..)) => current_online != config,
+            None => current_online.enabled,
+        } {
+            cx.notify();
+            return;
+        }
         let token = Arc::new(());
         let run = Arc::downgrade(&token);
         self.capabilities.recognizing = Some(token);
@@ -416,7 +586,13 @@ impl Workspace {
             let worker = run.clone();
             let result = cx
                 .background_executor()
-                .spawn(async move { speech::transcribe(&path, worker) })
+                .spawn(async move {
+                    if let Some((config, _, len, modified)) = request.online {
+                        speech::transcribe_online(&request.path, &config, len, modified, worker)
+                    } else {
+                        speech::transcribe(&request.path, worker)
+                    }
+                })
                 .await;
             this.update_in(cx, |this, w, cx| {
                 if run.strong_count() == 0 || !this.speech_menu().1 {
@@ -459,15 +635,51 @@ impl Workspace {
                     })),
             );
         }
-        if let Some(path) = &c.confirm {
-            body = body.child(path.display().to_string()).child(
+        if let Some(error) = &c.speech_error {
+            body = body.child(
+                h_flex().gap_2().flex_wrap().child(error.clone()).child(
+                    Button::new("dismiss-speech-error")
+                        .small()
+                        .ghost()
+                        .label(l.t("关闭", "Close"))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.capabilities.speech_error = None;
+                            cx.notify();
+                        })),
+                ),
+            );
+        }
+        if let Some(request) = &c.confirm {
+            if let Some((_, endpoint, bytes, _)) = &request.online {
+                body = body
+                    .child(format!(
+                        "{} · {:.2} MB",
+                        request
+                            .path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy(),
+                        *bytes as f64 / 1_000_000.
+                    ))
+                    .child(format!(
+                        "{} {endpoint}",
+                        l.t("上传音频至", "Upload audio to")
+                    ));
+            } else {
+                body = body.child(request.path.display().to_string());
+            }
+            body = body.child(
                 h_flex()
                     .gap_2()
                     .child(
                         Button::new("stt-go")
                             .small()
                             .primary()
-                            .label(l.t("确认发送至本机 whisper.cpp", "Send to local whisper.cpp"))
+                            .label(if request.online.is_some() {
+                                l.t("确认上传并转写", "Confirm upload and transcribe")
+                            } else {
+                                l.t("确认发送至本机 whisper.cpp", "Send to local whisper.cpp")
+                            })
                             .on_click(cx.listener(|this, _: &ClickEvent, w, cx| {
                                 this.start_transcription(w, cx)
                             })),
@@ -534,7 +746,7 @@ impl Workspace {
                             ))
                         }),
                 );
-        } else if c.reading.is_none() {
+        } else if c.reading.is_none() && c.speech_error.is_none() {
             return None;
         }
         Some(body.into_any_element())

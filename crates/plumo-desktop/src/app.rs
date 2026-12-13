@@ -10,10 +10,12 @@ mod font_picker;
 pub(crate) mod protection;
 mod registry;
 mod speech;
+mod speech_settings;
 mod theme_editor;
 mod update;
 mod workflows;
 pub(crate) use extensions::SettingsPage;
+pub(crate) use speech::SpeechService;
 
 use std::{
     collections::HashSet,
@@ -134,6 +136,7 @@ pub struct Workspace {
     capabilities: capabilities::Capabilities,
     extensions: extensions::Extensions,
     update: update::UpdateState,
+    speech_settings: Option<speech_settings::SpeechDraft>,
     theme_editor: theme_editor::ThemeEditor,
     font_picker: Option<font_picker::FontPicker>,
     recent_fonts: Vec<String>,
@@ -357,6 +360,7 @@ impl Workspace {
             capabilities,
             extensions: Default::default(),
             update: Default::default(),
+            speech_settings: None,
             theme_editor: Default::default(),
             collab: Default::default(),
             focus_mode: false,
@@ -1115,6 +1119,7 @@ impl Workspace {
                 self.vault = vault;
                 self.imported_fonts = crate::fonts::load_vault_fonts(&self.vault.root, cx);
                 self.font_picker = None;
+                self.speech_settings = None;
                 self.protection = protection::Panel::default();
                 self.explorer = Default::default();
                 self.catalog = Default::default();
@@ -1882,6 +1887,7 @@ impl Render for Workspace {
             self.extensions = Default::default();
             self.theme_editor = Default::default();
             self.font_picker = None;
+            self.speech_settings = None;
         }
         let (bg, fg) = (cx.theme().background, cx.theme().foreground);
         let tools_open = self.note_tools_open();

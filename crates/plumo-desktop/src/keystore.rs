@@ -25,6 +25,34 @@ pub(crate) fn protect_secret(plain: &str) -> String {
     plain.to_string()
 }
 
+/// Stores supplied credentials only when the operating system can protect them.
+pub(crate) fn protect_required(plain: &str) -> String {
+    #[cfg(target_os = "windows")]
+    if !plain.is_empty()
+        && let Some(encrypted) = dpapi_protect(plain.as_bytes())
+    {
+        use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
+        return format!("{DPAPI_PREFIX}{}", B64.encode(encrypted));
+    }
+    let _ = plain;
+    String::new()
+}
+
+pub(crate) fn unprotect_required(stored: &str) -> String {
+    #[cfg(target_os = "windows")]
+    if let Some(encoded) = stored.strip_prefix(DPAPI_PREFIX) {
+        use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
+        if let Ok(bytes) = B64.decode(encoded)
+            && let Some(plain) = dpapi_unprotect(&bytes)
+            && let Ok(plain) = String::from_utf8(plain)
+        {
+            return plain;
+        }
+    }
+    let _ = stored;
+    String::new()
+}
+
 pub(crate) fn unprotect_secret(stored: &str) -> String {
     if stored.is_empty() {
         return String::new();

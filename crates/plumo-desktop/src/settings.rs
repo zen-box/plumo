@@ -581,6 +581,7 @@ impl Workspace {
 
     pub(crate) fn close_settings(&mut self, cx: &mut Context<Self>) {
         self.settings.open = false;
+        self.discard_speech_settings();
         self.settings.recording_action = None;
         if !self.settings.sync_busy {
             let cfg = self.settings.current_backend_config(cx);

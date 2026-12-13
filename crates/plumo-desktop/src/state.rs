@@ -86,6 +86,8 @@ pub struct AppState {
     pub enabled_plugins: BTreeMap<String, String>,
     /// Optional BYOK OpenAI-compatible AI writing assistant config.
     pub ai_config: AiConfig,
+    pub speech_reader: crate::app::SpeechService,
+    pub speech_transcript: crate::app::SpeechService,
 }
 
 impl Default for AppState {
@@ -125,6 +127,8 @@ impl Default for AppState {
             sync_state: LocalSyncState::default(),
             enabled_plugins: BTreeMap::new(),
             ai_config: AiConfig::default(),
+            speech_reader: Default::default(),
+            speech_transcript: Default::default(),
         }
     }
 }
@@ -298,6 +302,9 @@ impl AppState {
             *v = crate::keystore::unprotect_secret(v);
         }
         self.ai_config.api_key = crate::keystore::unprotect_secret(&self.ai_config.api_key);
+        for config in [&mut self.speech_reader, &mut self.speech_transcript] {
+            config.api_key = crate::keystore::unprotect_required(&config.api_key);
+        }
         match &mut self.sync_backend {
             SyncBackendConfig::WebDav { password, .. } => {
                 *password = crate::keystore::unprotect_secret(password);
@@ -329,6 +336,9 @@ impl AppState {
             *v = crate::keystore::protect_secret(v);
         }
         copy.ai_config.api_key = crate::keystore::protect_secret(&copy.ai_config.api_key);
+        for config in [&mut copy.speech_reader, &mut copy.speech_transcript] {
+            config.api_key = crate::keystore::protect_required(&config.api_key);
+        }
         match &mut copy.sync_backend {
             SyncBackendConfig::WebDav { password, .. } => {
                 *password = crate::keystore::protect_secret(password);
@@ -402,4 +412,29 @@ pub(crate) fn config_home() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| dirs::config_dir().map(|dir| dir.join("plumo")))
+}
+
+#[cfg(test)]
+#[test]
+fn online_speech_credentials_are_separate_and_never_persist_as_plaintext() {
+    let mut state = AppState::default();
+    assert!(!state.speech_reader.enabled && !state.speech_transcript.enabled);
+    state.speech_reader.api_key = "synthetic-reader-key".into();
+    state.speech_transcript.api_key = "synthetic-transcriber-key".into();
+    let protected = state.with_protected_secrets();
+    let serialized = serde_json::to_string(&protected).unwrap();
+    assert!(!serialized.contains("synthetic-reader-key"));
+    assert!(!serialized.contains("synthetic-transcriber-key"));
+    assert!(!format!("{state:?}").contains("synthetic-reader-key"));
+    let mut reloaded: AppState = serde_json::from_str(&serialized).unwrap();
+    reloaded.unprotect_secrets();
+    if !protected.speech_reader.api_key.is_empty() {
+        assert_eq!(reloaded.speech_reader.api_key, state.speech_reader.api_key);
+    }
+    if !protected.speech_transcript.api_key.is_empty() {
+        assert_eq!(
+            reloaded.speech_transcript.api_key,
+            state.speech_transcript.api_key
+        );
+    }
 }

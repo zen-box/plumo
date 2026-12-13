@@ -1,12 +1,16 @@
-//! Blocking, local speech operations. The caller owns the only strong task token.
+//! Blocking speech operations. The caller owns the only strong task token.
 use std::{path::Path, sync::Weak};
 
 mod audio;
+mod online;
 #[cfg(windows)]
 mod sapi;
-#[cfg(any(windows, test))]
 mod text;
 mod whisper;
+pub(crate) use online::SpeechService;
+pub(crate) use online::{
+    ONLINE_AUDIO_LIMIT, ONLINE_TEXT_LIMIT, online_service, speak_online, transcribe_online,
+};
 pub(super) use whisper::{Health as TranscriptionHealth, health as transcription_health};
 
 fn check_alive(alive: &Weak<()>) -> Result<(), String> {
